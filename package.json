@@ -78,5 +78,8 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/djgragra/mictime.git"
+  },
+  "overrides": {
+    "tar": "^8.1.1"
   }
 }
