@@ -1,7 +1,7 @@
 // The inputs that start and stop the timer: MIDI, keys, audio level. Each one ends in the same call, onAction(action, source).
 // The decisions (what a message means, debounce, the gate) are in src/trigger and are unit tested; this file only
 // connects them to the browser APIs (Web MIDI, key events, Web Audio).
-import { parseMessage, learnBinding, resolveMidi, acceleratorFromEvent, resolveKey, createGate, rmsDb } from '../../src/trigger/index.js';
+import { parseMessage, learnBinding, resolveMidi, acceleratorFromEvent, resolveKey, createGate, rmsDb, resolveGpio, learnGpioBinding } from '../../src/trigger/index.js';
 
 const GC = window.GC;
 
@@ -103,8 +103,42 @@ export function createSignals({ getSettings, onAction, onChange }) {
   });
   const setCapturing = (on) => { capturing = !!on; };
 
-  // a shortcut registered with the system was pressed
+  // ---- GPIO from a device on the network (the connection is in the main process) ----
+  const gpio = { status: { state: 'off', detail: '' }, monitor: [], learn: null, learnTimer: null, flashAt: 0 };
+
+  function onGpioChange(c) {
+    gpio.flashAt = performance.now();
+    if (gpio.learn) {
+      const b = learnGpioBinding(c);
+      if (!b) return;
+      const done = gpio.learn;
+      stopGpioLearn();
+      done.cb(b);
+      return;
+    }
+    const s = getSettings();
+    const hit = s.gpio.enabled ? resolveGpio(s.timer.mode, s.gpio.bindings, c) : null;
+    gpio.monitor.unshift({ t: Date.now(), pin: c.pin, edge: c.edge, action: hit?.action || '' });
+    if (gpio.monitor.length > 30) gpio.monitor.length = 30;
+    onChange();
+    if (hit) onAction(hit.action, 'gpio');
+  }
+  function startGpioLearn(name, cb, ms = 15000) {
+    stopGpioLearn();
+    gpio.learn = { name, cb };
+    gpio.learnTimer = setTimeout(() => { stopGpioLearn(); onChange(); }, ms);
+    onChange();
+  }
+  function stopGpioLearn() {
+    clearTimeout(gpio.learnTimer);
+    gpio.learn = null;
+    onChange();
+  }
+  const setGpioStatus = (st) => { gpio.status = st || { state: 'off', detail: '' }; onChange(); };
+
+  // a shortcut registered with the system was pressed, or a pin of the network device changed
   function onGlobalSignal(data) {
+    if (data?.source === 'gpio') { onGpioChange(data); return; }
     const s = getSettings();
     if (!s.key.enabled || data?.source !== 'key') return;
     const action = resolveKey(s.timer.mode, s.key.keys, data.accel);
@@ -193,7 +227,7 @@ export function createSignals({ getSettings, onAction, onChange }) {
   }
 
   return {
-    midi, audio, handleMidi: onMidiMessage, reconfigure, restartAudio, startLearn, stopLearn, setCapturing, onGlobalSignal, listDevices,
+    midi, audio, gpio, startGpioLearn, stopGpioLearn, setGpioStatus, handleMidi: onMidiMessage, reconfigure, restartAudio, startLearn, stopLearn, setCapturing, onGlobalSignal, listDevices,
     refreshMidi: attachMidi
   };
 }

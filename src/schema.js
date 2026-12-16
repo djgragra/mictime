@@ -2,6 +2,7 @@
 // sanitizeSettings(), so nothing unchecked reaches the rest of the app. Pure code, unit tested.
 import { normalizeBinding, BINDING_NAMES } from './trigger/midi.js';
 import { normalizeAccelerator } from './trigger/keys.js';
+import { normalizeGpioBinding, cleanHost, GPIO_KINDS } from './trigger/lwrp.js';
 
 export const APP_ID = 'com.onairgarage.mictime';
 export const APP_SLUG = 'mictime'; // the "app" field of a backup file (apps/COMMON-FEATURES.md)
@@ -15,7 +16,8 @@ export const REPO_LINKS = [
   'https://github.com/djgragra/mictime/releases',
   'https://github.com/djgragra/mictime/blob/main/README.md',
   'https://github.com/djgragra/mictime/blob/main/docs/MANUAL.md',
-  'https://github.com/djgragra/mictime/blob/main/docs/MIDI-SPEC.md'
+  'https://github.com/djgragra/mictime/blob/main/docs/MIDI-SPEC.md',
+  'https://github.com/djgragra/mictime/blob/main/docs/GPIO-SPEC.md'
 ];
 
 // The tip jar page of the site, one per language. Opened in the system browser; never a payment link, so the
@@ -42,6 +44,8 @@ export const LIMITS = {
   limitSeconds: [0, 36000], // the single limit used when no program is active; 0 = no limit
   programs: 8,
   steps: 40,
+  tcpPort: [1, 65535],
+  gpioPort: [1, 16],
   programName: 60,
   nameLen: 200
 };
@@ -81,6 +85,15 @@ export function defaults() {
       enabled: true,
       global: true, // works with another program in front (where the system allows it)
       keys: Object.fromEntries(BINDING_NAMES.map((n) => [n, '']))
+    },
+    // GPIO from a mixer on the network (Livewire Routing Protocol, TCP): the contact closures start and stop the timer.
+    gpio: {
+      enabled: false, // off until the user enters the address of the device
+      host: '', // IP address or name of the device
+      tcpPort: 93, // the LWRP port of the device
+      kind: 'GPO', // the lines to follow: GPO (what the console drives) or GPI
+      port: 1, // the GPIO port number on the device, 1-16
+      bindings: Object.fromEntries(BINDING_NAMES.map((n) => [n, null])) // name -> { pin: 1-5, edge: 'closed'|'open' } or null
     },
     audio: {
       enabled: false, // off until the user chooses an input: needs the microphone permission of the system
@@ -126,6 +139,8 @@ export function sanitizeSettings(input, base = defaults()) {
   const m = { ...def.midi, ...(base?.midi || {}), ...(i.midi || {}) };
   const k = { ...def.key, ...(base?.key || {}), ...(i.key || {}) };
   const a = { ...def.audio, ...(base?.audio || {}), ...(i.audio || {}) };
+  const g = { ...def.gpio, ...(base?.gpio || {}), ...(i.gpio || {}) };
+  const gb = { ...(base?.gpio?.bindings || {}), ...(i.gpio?.bindings || {}) };
   const mb = { ...(base?.midi?.bindings || {}), ...(i.midi?.bindings || {}) };
   const col = { ...(base?.colors || {}), ...(i.colors || {}) };
   const programs = sanitizePrograms(i.programs ?? base?.programs ?? []);
@@ -161,6 +176,14 @@ export function sanitizeSettings(input, base = defaults()) {
       enabled: bool(k.enabled, true),
       global: bool(k.global, true),
       keys: Object.fromEntries(BINDING_NAMES.map((n) => [n, normalizeAccelerator(kk[n]) || '']))
+    },
+    gpio: {
+      enabled: bool(g.enabled, false) && !!cleanHost(g.host),
+      host: cleanHost(g.host),
+      tcpPort: clampInt(g.tcpPort, LIMITS.tcpPort, def.gpio.tcpPort),
+      kind: oneOf(g.kind, GPIO_KINDS, 'GPO'),
+      port: clampInt(g.port, LIMITS.gpioPort, def.gpio.port),
+      bindings: Object.fromEntries(BINDING_NAMES.map((n) => [n, normalizeGpioBinding(gb[n])]))
     },
     audio: {
       enabled: bool(a.enabled, false),

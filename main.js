@@ -18,6 +18,7 @@ import { createLogger } from './src/logs.js';
 import { csvFileName } from './src/speeches.js';
 import { buildSupportInfo } from './src/support.js';
 import { resolveLanguage, resolveLocale, T } from './src/i18n.js';
+import { createLwrpClient } from './src/lwrp-client.js';
 import { globalAllowed, toElectron, normalizeAccelerator, BINDING_NAMES } from './src/trigger/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -209,6 +210,38 @@ function applyKeys() {
   send('event:key-status', keyStatus);
 }
 
+// ---- GPIO from a mixer on the network (LWRP over TCP, read only) ----
+// The connection lives here, not in the page. A pin change is passed to the page like a global key; the page decides what it means.
+let gpioStatus = { state: 'off', detail: '' };
+let gpioClient = null;
+let gpioKey = '';
+
+function applyGpio() {
+  const g = getSettings().gpio;
+  const key = g.enabled && g.host ? JSON.stringify([g.host, g.tcpPort, g.kind, g.port]) : '';
+  if (key === gpioKey) return;
+  gpioKey = key;
+  gpioClient?.stop();
+  gpioClient = null;
+  if (!key) {
+    gpioStatus = { state: 'off', detail: '' };
+    send('event:gpio-status', gpioStatus);
+    return;
+  }
+  logger.log('info', `GPIO: following ${g.kind} ${g.port} of the device (TCP ${g.tcpPort})`, 'gpio');
+  gpioClient = createLwrpClient({
+    host: g.host, tcpPort: g.tcpPort, kind: g.kind, port: g.port,
+    onChange: (c) => send('event:signal', { source: 'gpio', pin: c.pin, edge: c.edge }),
+    onStatus: (st) => {
+      if (st.state === 'stopped') return;
+      if (st.state !== gpioStatus.state) logger.log('info', `GPIO ${st.state}${st.detail ? ` (${st.detail})` : ''}`, 'gpio');
+      gpioStatus = st;
+      send('event:gpio-status', gpioStatus);
+    }
+  });
+  gpioClient.start();
+}
+
 function applyWindowSettings(s) {
   if (mainWindow) mainWindow.setAlwaysOnTop(s.alwaysOnTop || compact, 'floating');
   // the PC must not sleep while MicTime waits for a signal on the air
@@ -220,9 +253,10 @@ function afterSettingsChange(prev) {
   const next = getSettings();
   applyWindowSettings(next);
   if (sig(prev.key) !== sig(next.key)) applyKeys();
+  if (sig(prev.gpio) !== sig(next.gpio)) applyGpio();
 }
 
-const payload = () => ({ settings: getSettings(), lang: resolveLanguage(), locale: resolveLocale(), platform: process.platform, keyStatus, programIndex: getProgramIndex() });
+const payload = () => ({ settings: getSettings(), lang: resolveLanguage(), locale: resolveLocale(), platform: process.platform, keyStatus, gpioStatus, programIndex: getProgramIndex() });
 
 // ---- IPC ---------------------------------------------------------------------------------
 
@@ -242,6 +276,7 @@ handle('settings:update', (patch) => {
   return payload();
 });
 handle('keys:status', () => keyStatus);
+handle('gpio:status', () => gpioStatus);
 handle('runtime:get', () => ({ programIndex: getProgramIndex() }));
 handle('runtime:set', (id, index) => {
   if (typeof id !== 'string' || id.length > 40 || !Number.isInteger(index) || index < 0 || index > 1000) return false;
@@ -549,6 +584,7 @@ app.whenReady().then(() => {
   createWindow();
   applyWindowSettings(getSettings());
   applyKeys();
+  applyGpio();
   if (getSettings().checkUpdates) {
     setTimeout(runUpdateCheck, 15_000);
     setInterval(runUpdateCheck, 24 * 3600_000);
@@ -556,5 +592,5 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => downloadAbort?.abort());
-app.on('will-quit', () => globalShortcut.unregisterAll());
+app.on('will-quit', () => { globalShortcut.unregisterAll(); gpioClient?.stop(); });
 app.on('window-all-closed', () => app.quit());

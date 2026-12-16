@@ -80,6 +80,17 @@ warning and blinking as the steps of a program, and the line under the figures s
 A value above 0 is **on**, 0 is **off**; only *on* acts, except when *Start* and *Stop* are the same message, where on starts and off stops. The full
 description, with examples, is in [MIDI-SPEC.md](MIDI-SPEC.md).
 
+### GPIO from the mixer (network)
+
+Off by default. For a mixer or GPIO node on the network that speaks the Livewire Routing Protocol (LWRP, TCP): the contact closures start and stop the count.
+
+1. Enter the **address of the device** (IP address or name) and, if it is not 93, its **TCP port**. Choose **GPO** (what the console drives, for example a channel turned on or off) or **GPI**, and the **GPIO port number** (1 to 16). Then switch **Use the GPIO of the mixer** on. The line under the settings says *connected*, or *not reachable, trying again*.
+2. Press **Learn** next to *Start / stop* (or *Start*, *Stop*, *Reset*) and operate the contact on the mixer. MicTime shows the pin and the change, for example `Pin 2 · closed`. *Closed* means the pin went low (the contacts are active low), *open* that it went high.
+3. For a channel that stays on while the microphone is open, use *Start* = pin 1 closed and *Stop* = pin 1 open. For a button that sends a pulse, use *Start / stop* with the closing.
+4. **Pin changes received** lists what arrived and what MicTime did. If nothing arrives, try the other line type (GPO or GPI) and check the port number on the device.
+
+MicTime only listens: it subscribes to the lines and never sends a command that changes the device (no LOGIN, no password). If the connection drops it tries again by itself (after 2 s, up to every 30 s). The protocol and what has been checked are in [GPIO-SPEC.md](GPIO-SPEC.md).
+
 ### Keyboard
 
 **Set key**, then press the key or combination. Esc cancels. With **Global shortcut** on, the key works even when another program is in front
