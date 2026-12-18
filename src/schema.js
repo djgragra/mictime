@@ -3,6 +3,7 @@
 import { normalizeBinding, BINDING_NAMES } from './trigger/midi.js';
 import { normalizeAccelerator } from './trigger/keys.js';
 import { normalizeGpioBinding, cleanHost, GPIO_KINDS } from './trigger/lwrp.js';
+import { normalizeLwcpBinding } from './trigger/lwcp.js';
 
 export const APP_ID = 'com.onairgarage.mictime';
 export const APP_SLUG = 'mictime'; // the "app" field of a backup file (apps/COMMON-FEATURES.md)
@@ -17,7 +18,8 @@ export const REPO_LINKS = [
   'https://github.com/djgragra/mictime/blob/main/README.md',
   'https://github.com/djgragra/mictime/blob/main/docs/MANUAL.md',
   'https://github.com/djgragra/mictime/blob/main/docs/MIDI-SPEC.md',
-  'https://github.com/djgragra/mictime/blob/main/docs/GPIO-SPEC.md'
+  'https://github.com/djgragra/mictime/blob/main/docs/GPIO-SPEC.md',
+  'https://github.com/djgragra/mictime/blob/main/docs/LWCP-SPEC.md'
 ];
 
 // The tip jar page of the site, one per language. Opened in the system browser; never a payment link, so the
@@ -95,6 +97,13 @@ export function defaults() {
       port: 1, // the GPIO port number on the device, 1-16
       bindings: Object.fromEntries(BINDING_NAMES.map((n) => [n, null])) // name -> { pin: 1-5, edge: 'closed'|'open' } or null
     },
+    // Channel state from a console on the network (LWCP, TCP): a fader that opens starts the timer, closing it stops it.
+    lwcp: {
+      enabled: false, // off until the user enters the address of the console
+      host: '',
+      tcpPort: 4010,
+      bindings: Object.fromEntries(BINDING_NAMES.map((n) => [n, null])) // name -> { channel: 1-99, state: 'on'|'off' } or null
+    },
     audio: {
       enabled: false, // off until the user chooses an input: needs the microphone permission of the system
       device: '', // deviceId of the input; '' = system default
@@ -141,6 +150,8 @@ export function sanitizeSettings(input, base = defaults()) {
   const a = { ...def.audio, ...(base?.audio || {}), ...(i.audio || {}) };
   const g = { ...def.gpio, ...(base?.gpio || {}), ...(i.gpio || {}) };
   const gb = { ...(base?.gpio?.bindings || {}), ...(i.gpio?.bindings || {}) };
+  const l = { ...def.lwcp, ...(base?.lwcp || {}), ...(i.lwcp || {}) };
+  const lb = { ...(base?.lwcp?.bindings || {}), ...(i.lwcp?.bindings || {}) };
   const mb = { ...(base?.midi?.bindings || {}), ...(i.midi?.bindings || {}) };
   const col = { ...(base?.colors || {}), ...(i.colors || {}) };
   const programs = sanitizePrograms(i.programs ?? base?.programs ?? []);
@@ -184,6 +195,12 @@ export function sanitizeSettings(input, base = defaults()) {
       kind: oneOf(g.kind, GPIO_KINDS, 'GPO'),
       port: clampInt(g.port, LIMITS.gpioPort, def.gpio.port),
       bindings: Object.fromEntries(BINDING_NAMES.map((n) => [n, normalizeGpioBinding(gb[n])]))
+    },
+    lwcp: {
+      enabled: bool(l.enabled, false) && !!cleanHost(l.host),
+      host: cleanHost(l.host),
+      tcpPort: clampInt(l.tcpPort, LIMITS.tcpPort, def.lwcp.tcpPort),
+      bindings: Object.fromEntries(BINDING_NAMES.map((n) => [n, normalizeLwcpBinding(lb[n])]))
     },
     audio: {
       enabled: bool(a.enabled, false),

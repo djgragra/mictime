@@ -1,5 +1,5 @@
 // Settings: General · Signals · Updates · Backup · Help & About (the standard order of apps/COMMON-FEATURES.md, 5.1).
-import { bindingLabel, acceleratorFromEvent, globalAllowed, gpioLabel, GPIO_PINS } from '../../src/trigger/index.js';
+import { bindingLabel, acceleratorFromEvent, globalAllowed, gpioLabel, GPIO_PINS, lwcpLabel } from '../../src/trigger/index.js';
 import { tipUrl } from '../../src/schema.js';
 
 const GC = window.GC;
@@ -141,6 +141,44 @@ function gpioCard() {
   );
 }
 
+// ---- channel state from a console on the network (LWCP) ----
+function lwcpCard() {
+  const s = S();
+  const l = s.lwcp;
+  const sig = GC.signals;
+  const st = sig.lwcp.status;
+  const stText = !l.enabled ? '' : t({ connected: 'lwcp.stConnected', waiting: 'lwcp.stWaiting', silent: 'lwcp.stSilent' }[st.state] || 'lwcp.stConnecting') + (st.state === 'waiting' && st.detail ? ` (${st.detail})` : '');
+  const words = { channel: t('lwcp.channel'), on: t('lwcp.on'), off: t('lwcp.off') };
+  const rows = NAMES(s.timer.mode).map((name) => {
+    const b = l.bindings[name];
+    return h('div', { class: 'bind' },
+      h('div', { class: 'bind-name', text: nameLabel(name) }),
+      h('div', { class: 'bind-val' + (b ? '' : ' empty'), text: b ? lwcpLabel(b, words) : t('midi.unassigned') }),
+      b ? number(b.channel, 1, 99, 1, (n) => save({ lwcp: { bindings: { [name]: { ...b, channel: n } } } })) : btn('lwcp.assign', () => save({ lwcp: { bindings: { [name]: { channel: 1, state: 'on' } } } })),
+      b ? select([['on', words.on], ['off', words.off]], b.state, (v) => save({ lwcp: { bindings: { [name]: { ...b, state: v } } } })) : h('span'),
+      b ? btn('common.clear', () => save({ lwcp: { bindings: { [name]: null } } })) : h('span')
+    );
+  });
+  const mon = sig.lwcp.monitor.slice(0, 12).map((m) => h('tr', {},
+    h('td', { text: new Date(m.t).toLocaleTimeString(GC.state.locale, { hour12: false }) }),
+    h('td', { text: String(m.channel) }),
+    h('td', { text: m.state === 'on' ? words.on : words.off }),
+    h('td', { class: 'act', text: m.action ? t(`act.${m.action}`) : '' })));
+  return card(t('lwcp.title'),
+    h('p', { class: 'hint', text: t('lwcp.intro') }),
+    check(t('lwcp.enable'), l.enabled, (v) => save({ lwcp: { enabled: v } }), l.host ? '' : t('gpio.needHost')),
+    row(t('gpio.host'), h('input', { type: 'text', value: l.host, maxlength: 253, spellcheck: false, placeholder: '192.0.2.20', onchange: (e) => save({ lwcp: { host: e.target.value } }) }), t('lwcp.hostHint')),
+    row(t('gpio.tcpPort'), number(l.tcpPort, 1, 65535, 1, (n) => save({ lwcp: { tcpPort: n } })), t('lwcp.tcpPortHint')),
+    stText ? h('div', { class: 'msg ' + (st.state === 'connected' ? 'ok' : st.state === 'waiting' || st.state === 'silent' ? 'err' : ''), text: stText }) : null,
+    h('p', { class: 'hint', text: t(s.timer.mode === 'separate' ? 'lwcp.helpSeparate' : 'lwcp.helpToggle') }),
+    ...rows,
+    h('div', { class: 'monitor' }, h('div', { class: 'monitor-title', text: t('lwcp.monitor') }),
+      mon.length ? h('table', {}, h('thead', {}, h('tr', {}, ['midi.colTime', 'lwcp.colChannel', 'lwcp.colState', 'midi.colAction'].map((k) => h('th', { text: t(k) })))), h('tbody', {}, mon)) : h('div', { class: 'hint', text: t('gpio.monitorEmpty') })),
+    h('p', { class: 'hint', text: t('lwcp.readOnly') }),
+    btn('lwcp.openSpec', () => window.api.links.open('https://github.com/djgragra/mictime/blob/main/docs/LWCP-SPEC.md'))
+  );
+}
+
 function stopKeyCapture() {
   if (!keyCapture) return;
   clearTimeout(keyCapture.timer);
@@ -226,7 +264,7 @@ function paintMeter() {
 }
 
 function signals() {
-  return h('div', { class: 'tab' }, midiCard(), gpioCard(), keyCard(), audioCard());
+  return h('div', { class: 'tab' }, midiCard(), gpioCard(), lwcpCard(), keyCard(), audioCard());
 }
 
 // ---- Updates ----

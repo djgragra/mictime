@@ -19,7 +19,8 @@ import { csvFileName } from './src/speeches.js';
 import { buildSupportInfo } from './src/support.js';
 import { resolveLanguage, resolveLocale, T } from './src/i18n.js';
 import { createLwrpClient } from './src/lwrp-client.js';
-import { globalAllowed, toElectron, normalizeAccelerator, BINDING_NAMES } from './src/trigger/index.js';
+import { createLwcpClient } from './src/lwcp-client.js';
+import { globalAllowed, toElectron, normalizeAccelerator, BINDING_NAMES, channelsOf } from './src/trigger/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -242,6 +243,38 @@ function applyGpio() {
   gpioClient.start();
 }
 
+// ---- channel state from a console on the network (LWCP over TCP, read only) ----
+let lwcpStatus = { state: 'off', detail: '' };
+let lwcpClient = null;
+let lwcpKey = '';
+
+function applyLwcp() {
+  const l = getSettings().lwcp;
+  const channels = channelsOf(l.bindings);
+  const key = l.enabled && l.host ? JSON.stringify([l.host, l.tcpPort]) : '';
+  if (key === lwcpKey && key) { lwcpClient?.setChannels(channels); return; } // same console: only the list of channels changed
+  lwcpKey = key;
+  lwcpClient?.stop();
+  lwcpClient = null;
+  if (!key) {
+    lwcpStatus = { state: 'off', detail: '' };
+    send('event:lwcp-status', lwcpStatus);
+    return;
+  }
+  logger.log('info', `LWCP: following ${channels.length} channel(s) of the console (TCP ${l.tcpPort})`, 'lwcp');
+  lwcpClient = createLwcpClient({
+    host: l.host, tcpPort: l.tcpPort, channels,
+    onChange: (c) => send('event:signal', { source: 'lwcp', channel: c.channel, state: c.state }),
+    onStatus: (st) => {
+      if (st.state === 'stopped') return;
+      if (st.state !== lwcpStatus.state) logger.log('info', `LWCP ${st.state}${st.detail ? ` (${st.detail})` : ''}`, 'lwcp');
+      lwcpStatus = st;
+      send('event:lwcp-status', lwcpStatus);
+    }
+  });
+  lwcpClient.start();
+}
+
 function applyWindowSettings(s) {
   if (mainWindow) mainWindow.setAlwaysOnTop(s.alwaysOnTop || compact, 'floating');
   // the PC must not sleep while MicTime waits for a signal on the air
@@ -254,9 +287,10 @@ function afterSettingsChange(prev) {
   applyWindowSettings(next);
   if (sig(prev.key) !== sig(next.key)) applyKeys();
   if (sig(prev.gpio) !== sig(next.gpio)) applyGpio();
+  if (sig(prev.lwcp) !== sig(next.lwcp)) applyLwcp();
 }
 
-const payload = () => ({ settings: getSettings(), lang: resolveLanguage(), locale: resolveLocale(), platform: process.platform, keyStatus, gpioStatus, programIndex: getProgramIndex() });
+const payload = () => ({ settings: getSettings(), lang: resolveLanguage(), locale: resolveLocale(), platform: process.platform, keyStatus, gpioStatus, lwcpStatus, programIndex: getProgramIndex() });
 
 // ---- IPC ---------------------------------------------------------------------------------
 
@@ -277,6 +311,7 @@ handle('settings:update', (patch) => {
 });
 handle('keys:status', () => keyStatus);
 handle('gpio:status', () => gpioStatus);
+handle('lwcp:status', () => lwcpStatus);
 handle('runtime:get', () => ({ programIndex: getProgramIndex() }));
 handle('runtime:set', (id, index) => {
   if (typeof id !== 'string' || id.length > 40 || !Number.isInteger(index) || index < 0 || index > 1000) return false;
@@ -585,6 +620,7 @@ app.whenReady().then(() => {
   applyWindowSettings(getSettings());
   applyKeys();
   applyGpio();
+  applyLwcp();
   if (getSettings().checkUpdates) {
     setTimeout(runUpdateCheck, 15_000);
     setInterval(runUpdateCheck, 24 * 3600_000);
@@ -592,5 +628,5 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => downloadAbort?.abort());
-app.on('will-quit', () => { globalShortcut.unregisterAll(); gpioClient?.stop(); });
+app.on('will-quit', () => { globalShortcut.unregisterAll(); gpioClient?.stop(); lwcpClient?.stop(); });
 app.on('window-all-closed', () => app.quit());

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // End-to-end check on the REAL app: starts Electron (under Xvfb when there is no display), drives the window over the
 // DevTools protocol and checks the timer, the key paths, MIDI messages (injected: there is no MIDI hardware in a test
-// run), the GPIO of a mixer (a local program plays the device), the audio gate (Chromium's fake audio input, a periodic beep) and the settings tabs. Linux only as written.
+// run), the GPIO and the channel state of a mixer (local programs play the device), the audio gate (Chromium's fake audio input, a periodic beep) and the settings tabs. Linux only as written.
 //   node dev/e2e.mjs            needs: npm ci, xvfb-run (or a display)
 // It uses a throw-away profile folder, never the user's settings.
 import net from 'node:net';
@@ -123,6 +123,37 @@ try {
   device.close();
   await ev('GC.action("reset", "test")');
   await set({ timer: { mode: 'toggle' }, gpio: { bindings: { start: null, stop: null } } });
+
+  // ---- channel state from a console on the network (LWCP): a local program plays the console ----
+  const lwcpState = { 1: 'OFF', 2: 'OFF' };
+  const lwcpAsked = new Set();
+  const consoleSrv = net.createServer((sock) => {
+    sock.setEncoding('utf8');
+    sock.on('data', (d) => { for (const line of d.split(/\r?\n/).filter(Boolean)) { lwcpAsked.add(line); const m = /^GET FaCH#(\d+) ON_State$/.exec(line); if (m && lwcpState[m[1]]) sock.write(`INDI FaCH#${m[1]} ON_State=${lwcpState[m[1]]}\r\n`); } });
+    sock.on('error', () => {});
+  });
+  await new Promise((r) => consoleSrv.listen(0, '127.0.0.1', r));
+  await set({ timer: { mode: 'separate', holdSeconds: 2, debounceMs: 0 }, gpio: { enabled: false },
+    lwcp: { enabled: true, host: '127.0.0.1', tcpPort: consoleSrv.address().port, bindings: { start: { channel: 1, state: 'on' }, stop: { channel: 1, state: 'off' } } } });
+  for (let i = 0; i < 40 && (await ev('GC.signals.lwcp.status.state')) !== 'connected'; i++) await sleep(100);
+  await sleep(700);
+  check('LWCP: connected, asks only about the channel in use, starts nothing by itself', (await ev('GC.signals.lwcp.status.state')) === 'connected' && [...lwcpAsked].join('|') === 'GET FaCH#1 ON_State' && (await view()).phase === 'idle', [...lwcpAsked].join('|'));
+  lwcpState[1] = 'ON';
+  for (let i = 0; i < 20 && (await view()).phase !== 'running'; i++) await sleep(100);
+  check('LWCP: the channel opening starts the timer', (await view()).phase === 'running');
+  lwcpState[2] = 'ON'; // a channel nobody asked about
+  await sleep(700);
+  check('LWCP: another channel changes nothing', (await view()).phase === 'running');
+  lwcpState[1] = 'OFF';
+  for (let i = 0; i < 20 && (await view()).phase !== 'holding'; i++) await sleep(100);
+  check('LWCP: the channel closing stops the timer', (await view()).phase === 'holding');
+  check('LWCP: the monitor lists both changes', (await ev('GC.signals.lwcp.monitor.length')) === 2);
+  await set({ lwcp: { enabled: false } });
+  await sleep(300);
+  check('LWCP: switching it off ends the status', (await ev('GC.signals.lwcp.status.state')) === 'off');
+  consoleSrv.close();
+  await ev('GC.action("reset", "test")');
+  await set({ timer: { mode: 'toggle' }, lwcp: { bindings: { start: null, stop: null } } });
 
   // ---- audio gate with Chromium's fake input device (a periodic beep) ----
   await set({ key: { keys: { toggle: '', reset: '' } }, timer: { mode: 'toggle', holdSeconds: 1, debounceMs: 0 }, audio: { enabled: true, thresholdDb: -45, holdMs: 400 } });

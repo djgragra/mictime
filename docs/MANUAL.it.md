@@ -73,6 +73,16 @@ Spento per impostazione predefinita. Per un mixer o un nodo GPIO in rete che par
 
 MicTime ascolta soltanto: si iscrive alle linee e non invia mai un comando che cambia il dispositivo (niente LOGIN, nessuna password). Se la connessione cade riprova da solo (dopo 2 s, fino a una volta ogni 30 s). Il protocollo e ciò che è stato verificato sono in [GPIO-SPEC.md](GPIO-SPEC.md).
 
+### Canale della console (rete)
+
+Spento per impostazione predefinita. Per una console in rete che risponde al protocollo di controllo Livewire (LWCP, TCP): l'apertura del fader di un microfono avvia il conteggio e la chiusura lo ferma. Pensato per l'Axia iQ con motore Qor (porta 4010).
+
+1. Inserisci l'**indirizzo della console** (indirizzo IP o nome) e, se non è 4010, la **porta TCP**, poi attiva **Usa lo stato dei canali della console**. La riga sotto le impostazioni dice *connesso*, *connesso ma nessuna risposta* (controlla i numeri dei canali) oppure *non raggiungibile, riprovo*.
+2. Accanto ad *Avvia* (o *Avvia / ferma*, *Ferma*, *Azzera*) premi **Assegna**, poi imposta il **numero del canale** (il fader sulla console) e **acceso** o **spento**. Per il fader di un microfono: *Avvia* = il suo canale acceso, *Ferma* = lo stesso canale spento.
+3. **Cambi ricevuti** elenca ciò che è arrivato e che cosa ha fatto MicTime.
+
+MicTime chiede lo stato dei canali assegnati due volte al secondo e non invia altro. Un canale già acceso quando MicTime si collega non avvia nulla: conta solo un cambio. I messaggi e ciò che è stato verificato sono in [LWCP-SPEC.md](LWCP-SPEC.md).
+
 ### Tastiera
 
 **Imposta tasto**, poi premi il tasto o la combinazione. Esc annulla. Con **Scorciatoia globale** attiva, il tasto funziona anche quando un altro programma è davanti (serve un modificatore come Ctrl, Alt o Maiusc, oppure un tasto F, un tasto del tastierino numerico o un tasto multimediale, così la normale digitazione non viene mai intercettata). La riga sotto il tasto dice se è globale, se funziona solo con la finestra davanti o se è stato rifiutato dal sistema (di solito perché un altro programma lo usa). Su Linux una scorciatoia globale può non funzionare su ogni desktop (per esempio Wayland): in quel caso usa il tasto con la finestra davanti, oppure il MIDI.
