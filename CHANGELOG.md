@@ -1,5 +1,11 @@
 # Changelog
 
+## 26.12.1 — not released yet
+
+- **GPIO from the mixer, over the network** (*Settings → Signals*). A mixer or GPIO node that speaks the Livewire Routing Protocol (LWRP, TCP port 93) can start and stop the timer with its contact closures. Enter the address of the device, choose the GPO or GPI lines and the port number, press **Learn** and operate the contact. *Closed* and *open* can be given different jobs, so a channel that stays on while the microphone is open starts the count when it closes and stops it when it opens. Off by default. MicTime only listens (it subscribes to the lines and sends nothing else: no LOGIN, no password), tries again by itself if the connection drops, and shows the state in the main window and in Settings. The protocol is described in `docs/GPIO-SPEC.md`. Thanks to Luigino, who suggested it.
+- The shared signal module is now `trigger 3` (new file `src/trigger/lwrp.js`).
+- Tests: 109 (new: the protocol lines, the pin changes, the rules for the signals, the settings, and the connection against a local server that plays the device).
+
 ## 26.10.4 — 2026-10-24
 
 - **Alert at the limit.** In *Settings → Programs* two new options, both off by default: **one short beep** and **one short flash of the window** the moment the limit of the step is reached, once for each speech. *Test* tries them. The beep comes out of the computer's default sound output: if that output feeds the mixer or the stream it can go on air, so the flash may be the better choice.

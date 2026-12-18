@@ -62,6 +62,17 @@ La app es gratuita y no tiene certificado de Apple ni de Microsoft, así que en 
 
 Un valor superior a 0 es **on**, 0 es **off**; solo actúa *on*, salvo cuando *Start* y *Stop* son el mismo mensaje: entonces on inicia y off detiene. La descripción completa, con ejemplos, está en [MIDI-SPEC.md](MIDI-SPEC.md).
 
+### GPIO de la mesa (red)
+
+Desactivado por defecto. Para una mesa o un nodo GPIO en la red que habla el Livewire Routing Protocol (LWRP, TCP): los cierres de contacto inician y paran la cuenta.
+
+1. Introduce la **dirección del dispositivo** (dirección IP o nombre) y, si no es 93, el **puerto TCP**. Elige **GPO** (lo que controla la consola, por ejemplo un canal encendido o apagado) o **GPI**, y el **número de puerto GPIO** (1 a 16). Después activa **Usar el GPIO de la mesa**. La línea bajo los ajustes dice *conectado* o *no accesible, reintentando*.
+2. Pulsa **Aprender** junto a *Iniciar / parar* (o *Iniciar*, *Parar*, *Reiniciar*) y acciona el contacto en la mesa. MicTime muestra el pin y el cambio, por ejemplo `Pin 2 · cerrado`. *Cerrado* significa que el pin pasó a nivel bajo (los contactos son activos en bajo), *abierto* que pasó a nivel alto.
+3. Para un canal que sigue encendido mientras el micrófono está abierto, usa *Iniciar* = pin 1 cerrado y *Parar* = pin 1 abierto. Para un pulsador que envía un impulso, usa *Iniciar / parar* con el cierre.
+4. **Cambios de pin recibidos** lista lo que llegó y lo que hizo MicTime. Si no llega nada, prueba el otro tipo de línea (GPO o GPI) y comprueba el número de puerto en el dispositivo.
+
+MicTime solo escucha: se suscribe a las líneas y nunca envía un comando que cambie el dispositivo (sin LOGIN, sin contraseña). Si la conexión se corta, reintenta sola (a los 2 s, hasta una vez cada 30 s). El protocolo y lo que se ha comprobado están en [GPIO-SPEC.md](GPIO-SPEC.md).
+
 ### Teclado
 
 **Asignar tecla**, y después pulsa la tecla o la combinación. Esc cancela. Con **Atajo global** activado, la tecla funciona incluso cuando otro programa está delante (hace falta un modificador como Ctrl, Alt o Mayús, o una tecla F, una tecla del teclado numérico o una tecla multimedia, de modo que la escritura normal no se intercepte nunca). La línea bajo la tecla dice si es global, si solo funciona con la ventana delante o si el sistema la ha rechazado (normalmente porque otro programa la usa). En Linux un atajo global puede no funcionar en todos los escritorios (por ejemplo Wayland): entonces usa la tecla con la ventana delante, o MIDI.

@@ -51,6 +51,7 @@ contextBridge.exposeInMainWorld('api', {
     compact: (cb) => ipcRenderer.on('event:compact', (_e, on) => cb(on)),
     fullscreen: (cb) => ipcRenderer.on('event:fullscreen', (_e, on) => cb(on)),
     signal: (cb) => ipcRenderer.on('event:signal', (_e, data) => cb(data)),
+    gpioStatus: (cb) => ipcRenderer.on('event:gpio-status', (_e, data) => cb(data)),
     keyStatus: (cb) => ipcRenderer.on('event:key-status', (_e, data) => cb(data)),
     updateAvailable: (cb) => ipcRenderer.on('event:update-available', (_e, data) => cb(data)),
     updateProgress: (cb) => ipcRenderer.on('event:update-progress', (_e, data) => cb(data))

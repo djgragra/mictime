@@ -62,6 +62,17 @@ L'app è gratuita e non ha un certificato Apple o Microsoft, quindi al primo avv
 
 Un valore sopra 0 è **on**, 0 è **off**; agisce solo *on*, tranne quando *Start* e *Stop* sono lo stesso messaggio: allora on avvia e off ferma. La descrizione completa, con esempi, è in [MIDI-SPEC.md](MIDI-SPEC.md).
 
+### GPIO dal mixer (rete)
+
+Spento per impostazione predefinita. Per un mixer o un nodo GPIO in rete che parla il Livewire Routing Protocol (LWRP, TCP): le chiusure di contatto avviano e fermano il conteggio.
+
+1. Inserisci l'**indirizzo del dispositivo** (indirizzo IP o nome) e, se non è 93, la **porta TCP**. Scegli **GPO** (quello che comanda la console, per esempio un canale acceso o spento) oppure **GPI**, e il **numero di porta GPIO** (da 1 a 16). Poi attiva **Usa il GPIO del mixer**. La riga sotto le impostazioni dice *connesso* oppure *non raggiungibile, riprovo*.
+2. Premi **Impara** accanto a *Avvia / ferma* (o *Avvia*, *Ferma*, *Azzera*) e aziona il contatto sul mixer. MicTime mostra il pin e il cambio, per esempio `Pin 2 · chiuso`. *Chiuso* significa che il pin è andato a livello basso (i contatti sono attivi bassi), *aperto* che è andato a livello alto.
+3. Per un canale che resta acceso finché il microfono è aperto, usa *Avvia* = pin 1 chiuso e *Ferma* = pin 1 aperto. Per un pulsante che manda un impulso, usa *Avvia / ferma* con la chiusura.
+4. **Cambi di pin ricevuti** elenca ciò che è arrivato e che cosa ha fatto MicTime. Se non arriva niente, prova l'altro tipo di linea (GPO o GPI) e controlla il numero di porta sul dispositivo.
+
+MicTime ascolta soltanto: si iscrive alle linee e non invia mai un comando che cambia il dispositivo (niente LOGIN, nessuna password). Se la connessione cade riprova da solo (dopo 2 s, fino a una volta ogni 30 s). Il protocollo e ciò che è stato verificato sono in [GPIO-SPEC.md](GPIO-SPEC.md).
+
 ### Tastiera
 
 **Imposta tasto**, poi premi il tasto o la combinazione. Esc annulla. Con **Scorciatoia globale** attiva, il tasto funziona anche quando un altro programma è davanti (serve un modificatore come Ctrl, Alt o Maiusc, oppure un tasto F, un tasto del tastierino numerico o un tasto multimediale, così la normale digitazione non viene mai intercettata). La riga sotto il tasto dice se è globale, se funziona solo con la finestra davanti o se è stato rifiutato dal sistema (di solito perché un altro programma lo usa). Su Linux una scorciatoia globale può non funzionare su ogni desktop (per esempio Wayland): in quel caso usa il tasto con la finestra davanti, oppure il MIDI.

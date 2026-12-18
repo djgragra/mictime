@@ -1,5 +1,5 @@
 // Settings: General · Signals · Updates · Backup · Help & About (the standard order of apps/COMMON-FEATURES.md, 5.1).
-import { bindingLabel, acceleratorFromEvent, globalAllowed } from '../../src/trigger/index.js';
+import { bindingLabel, acceleratorFromEvent, globalAllowed, gpioLabel, GPIO_PINS } from '../../src/trigger/index.js';
 import { tipUrl } from '../../src/schema.js';
 
 const GC = window.GC;
@@ -10,6 +10,7 @@ const TABS = ['general', 'programs', 'signals', 'updates', 'backup', 'about'];
 let tab = 'general';
 let keyCapture = null; // { name, timer }
 let learning = ''; // binding name being learned
+let gpioLearning = ''; // GPIO binding name being learned
 let notice = ''; // short message under the tab title
 
 const S = () => GC.state.settings;
@@ -93,6 +94,50 @@ function midiCard() {
       h('p', { class: 'hint', text: t('midi.portsHint') })),
     h('p', { class: 'hint', text: t('midi.specLink') }),
     btn('midi.openSpec', () => window.api.links.open('https://github.com/djgragra/mictime/blob/main/docs/MIDI-SPEC.md'))
+  );
+}
+
+// ---- GPIO from a device on the network (LWRP) ----
+function gpioCard() {
+  const s = S();
+  const g = s.gpio;
+  const sig = GC.signals;
+  const st = sig.gpio.status;
+  const stText = !g.enabled ? '' : t({ connected: 'gpio.stConnected', waiting: 'gpio.stWaiting' }[st.state] || 'gpio.stConnecting') + (st.state === 'waiting' && st.detail ? ` (${st.detail})` : '');
+  const words = { pin: t('gpio.pin'), closed: t('gpio.closed'), open: t('gpio.open') };
+  const rows = NAMES(s.timer.mode).map((name) => {
+    const b = g.bindings[name];
+    const isLearning = gpioLearning === name && sig.gpio.learn;
+    return h('div', { class: 'bind' },
+      h('div', { class: 'bind-name', text: nameLabel(name) }),
+      h('div', { class: 'bind-val' + (b ? '' : ' empty'), text: isLearning ? t('gpio.listening') : b ? gpioLabel(b, words) : t('midi.unassigned') }),
+      isLearning
+        ? btn('midi.cancel', () => { sig.stopGpioLearn(); gpioLearning = ''; draw(); })
+        : btn('midi.learn', () => { gpioLearning = name; sig.startGpioLearn(name, (nb) => { gpioLearning = ''; save({ gpio: { bindings: { [name]: nb } } }); }); draw(); }, 'ghost'),
+      b ? select(Array.from({ length: GPIO_PINS }, (_, i) => [String(i + 1), `${words.pin} ${i + 1}`]), String(b.pin), (v) => save({ gpio: { bindings: { [name]: { ...b, pin: Number(v) } } } })) : h('span'),
+      b ? select([['closed', words.closed], ['open', words.open]], b.edge, (v) => save({ gpio: { bindings: { [name]: { ...b, edge: v } } } })) : h('span'),
+      b ? btn('common.clear', () => save({ gpio: { bindings: { [name]: null } } })) : h('span')
+    );
+  });
+  const mon = sig.gpio.monitor.slice(0, 12).map((m) => h('tr', {},
+    h('td', { text: new Date(m.t).toLocaleTimeString(GC.state.locale, { hour12: false }) }),
+    h('td', { text: String(m.pin) }),
+    h('td', { text: m.edge === 'closed' ? words.closed : words.open }),
+    h('td', { class: 'act', text: m.action ? t(`act.${m.action}`) : '' })));
+  return card(t('gpio.title'),
+    h('p', { class: 'hint', text: t('gpio.intro') }),
+    check(t('gpio.enable'), g.enabled, (v) => save({ gpio: { enabled: v } }), g.host ? '' : t('gpio.needHost')),
+    row(t('gpio.host'), h('input', { type: 'text', value: g.host, maxlength: 253, spellcheck: false, placeholder: '192.0.2.10', onchange: (e) => save({ gpio: { host: e.target.value } }) }), t('gpio.hostHint')),
+    row(t('gpio.tcpPort'), number(g.tcpPort, 1, 65535, 1, (n) => save({ gpio: { tcpPort: n } })), t('gpio.tcpPortHint')),
+    row(t('gpio.kind'), select([['GPO', t('gpio.kindGpo')], ['GPI', t('gpio.kindGpi')]], g.kind, (v) => save({ gpio: { kind: v } })), t('gpio.kindHint')),
+    row(t('gpio.port'), number(g.port, 1, 16, 1, (n) => save({ gpio: { port: n } })), t('gpio.portHint')),
+    stText ? h('div', { class: 'msg ' + (st.state === 'connected' ? 'ok' : st.state === 'waiting' ? 'err' : ''), text: stText }) : null,
+    h('p', { class: 'hint', text: t(s.timer.mode === 'separate' ? 'gpio.helpSeparate' : 'gpio.helpToggle') }),
+    ...rows,
+    h('div', { class: 'monitor' }, h('div', { class: 'monitor-title', text: t('gpio.monitor') }),
+      mon.length ? h('table', {}, h('thead', {}, h('tr', {}, ['midi.colTime', 'gpio.colPin', 'gpio.colEdge', 'midi.colAction'].map((k) => h('th', { text: t(k) })))), h('tbody', {}, mon)) : h('div', { class: 'hint', text: t('gpio.monitorEmpty') })),
+    h('p', { class: 'hint', text: t('gpio.readOnly') }),
+    btn('gpio.openSpec', () => window.api.links.open('https://github.com/djgragra/mictime/blob/main/docs/GPIO-SPEC.md'))
   );
 }
 
@@ -181,7 +226,7 @@ function paintMeter() {
 }
 
 function signals() {
-  return h('div', { class: 'tab' }, midiCard(), keyCard(), audioCard());
+  return h('div', { class: 'tab' }, midiCard(), gpioCard(), keyCard(), audioCard());
 }
 
 // ---- Updates ----

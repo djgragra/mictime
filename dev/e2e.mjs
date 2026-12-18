@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // End-to-end check on the REAL app: starts Electron (under Xvfb when there is no display), drives the window over the
 // DevTools protocol and checks the timer, the key paths, MIDI messages (injected: there is no MIDI hardware in a test
-// run), the audio gate (Chromium's fake audio input, a periodic beep) and the settings tabs. Linux only as written.
+// run), the GPIO of a mixer (a local program plays the device), the audio gate (Chromium's fake audio input, a periodic beep) and the settings tabs. Linux only as written.
 //   node dev/e2e.mjs            needs: npm ci, xvfb-run (or a display)
 // It uses a throw-away profile folder, never the user's settings.
+import net from 'node:net';
 import { launch, sleep } from './driver.mjs';
 
 const app = await launch({ extraArgs: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
@@ -85,6 +86,43 @@ try {
   const st = JSON.parse(await ev('window.api.keys.status().then(JSON.stringify)'));
   console.log(`info global shortcuts registered by the system: ${JSON.stringify(st)}`);
   check('Ctrl+Alt+F9 and F10 are registered, or reported as refused (never lost)', Object.keys(st.global).length + st.failed.length === 2, JSON.stringify(st));
+
+  // ---- GPIO from a device on the network: a local program plays the device (LWRP, read only) ----
+  const gpioLines = [];
+  let gpioSock = null;
+  const device = net.createServer((sock) => {
+    gpioSock = sock;
+    sock.setEncoding('utf8');
+    sock.on('data', (d) => { gpioLines.push(...d.split(/\r?\n/).filter(Boolean)); if (d.includes('ADD GPO')) sock.write('BEGIN\r\nGPO 1 hhhhh\r\nEND\r\n'); });
+    sock.on('error', () => {});
+  });
+  await new Promise((r) => device.listen(0, '127.0.0.1', r));
+  await set({ timer: { mode: 'separate', holdSeconds: 2, debounceMs: 0 }, key: { keys: { toggle: '', reset: '' } },
+    gpio: { enabled: true, host: '127.0.0.1', tcpPort: device.address().port, kind: 'GPO', port: 1, bindings: { start: { pin: 2, edge: 'closed' }, stop: { pin: 2, edge: 'open' } } } });
+  for (let i = 0; i < 40 && !(gpioSock && gpioLines.includes('ADD GPO')); i++) await sleep(100);
+  check('GPIO: the app connects and subscribes with ADD GPO, and sends nothing else', gpioLines.join('|') === 'ADD GPO', gpioLines.join('|'));
+  await sleep(300);
+  check('GPIO: the state block starts nothing, the status says connected', (await view()).phase === 'idle' && (await ev('GC.signals.gpio.status.state')) === 'connected');
+  gpioSock.write('GPO 1 hLhhh\r\n');
+  await sleep(300);
+  check('GPIO: pin 2 closing starts the timer', (await view()).phase === 'running');
+  gpioSock.write('GPO 3 LhhhH\r\nGPI 1 hHhhh\r\n'); // another port, another type: nothing
+  await sleep(200);
+  check('GPIO: other ports and other line types are ignored', (await view()).phase === 'running');
+  gpioSock.write('GPO 1 hHhhh\r\n');
+  await sleep(300);
+  check('GPIO: pin 2 opening stops the timer', (await view()).phase === 'holding');
+  check('GPIO: the monitor lists the changes', (await ev('GC.signals.gpio.monitor.length')) === 2);
+  await ev(`GC.signals.startGpioLearn('reset', (b) => { window.__gpioLearned = b; })`);
+  gpioSock.write('GPO 1 hhhhL\r\n');
+  await sleep(300);
+  check('GPIO learn takes the next change', JSON.stringify(await ev('window.__gpioLearned')) === '{"pin":5,"edge":"closed"}');
+  await set({ gpio: { enabled: false } });
+  await sleep(300);
+  check('GPIO: switching it off closes the connection', gpioSock.destroyed || (await new Promise((r) => { gpioSock.once('close', () => r(true)); setTimeout(() => r(false), 1500); })));
+  device.close();
+  await ev('GC.action("reset", "test")');
+  await set({ timer: { mode: 'toggle' }, gpio: { bindings: { start: null, stop: null } } });
 
   // ---- audio gate with Chromium's fake input device (a periodic beep) ----
   await set({ key: { keys: { toggle: '', reset: '' } }, timer: { mode: 'toggle', holdSeconds: 1, debounceMs: 0 }, audio: { enabled: true, thresholdDb: -45, holdMs: 400 } });

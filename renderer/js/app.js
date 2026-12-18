@@ -218,7 +218,12 @@ function drawPills() {
   const audio = !s.audio.enabled ? pill('off', GC.t('pill.audio'), GC.t('sig.off'))
     : a.status === 'listening' ? pill(a.open ? 'hot' : 'ok', GC.t('pill.audio'), GC.t('sig.ready'))
     : pill('bad', GC.t('pill.audio'), GC.t(a.status === 'denied' ? 'sig.denied' : 'sig.noInput'));
-  box.replaceChildren(midi, key, audio);
+  const gs = sig.gpio.status.state;
+  const gflash = performance.now() - sig.gpio.flashAt < 400;
+  const gpio = !s.gpio.enabled ? null
+    : gs === 'connected' ? pill(gflash ? 'hot' : 'ok', 'GPIO', GC.t('sig.ready'))
+    : pill(gs === 'waiting' ? 'bad' : 'warn', 'GPIO', GC.t(gs === 'waiting' ? 'gpio.stWaiting' : 'gpio.stConnecting'));
+  box.replaceChildren(...[midi, key, audio, gpio].filter(Boolean));
 }
 
 let drawPillsQueued = false;
@@ -296,6 +301,8 @@ async function init() {
   initSettings();
 
   window.api.on.signal((d) => GC.signals.onGlobalSignal(d));
+  window.api.on.gpioStatus((st) => GC.signals.setGpioStatus(st));
+  GC.signals.setGpioStatus(res.gpioStatus);
   window.api.on.keyStatus((st) => { GC.state.keyStatus = st; drawPills(); GC.settingsUi?.refresh?.(); });
   window.api.on.fullscreen((on) => document.body.classList.toggle('fullscreen', on));
   window.api.on.compact((on) => document.body.classList.toggle('compact', on));
@@ -321,7 +328,7 @@ async function init() {
   GC.updates.init();
   setInterval(draw, 100);
   setInterval(() => { GC.updates.syncVisibility(); }, 1000);
-  setInterval(() => { if (performance.now() - GC.signals.midi.flashAt < 600) drawPills(); }, 400);
+  setInterval(() => { if (performance.now() - Math.max(GC.signals.midi.flashAt, GC.signals.gpio.flashAt) < 600) drawPills(); }, 400);
   draw();
   GC.signals.reconfigure();
   drawPills();
