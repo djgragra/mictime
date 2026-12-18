@@ -73,6 +73,16 @@ Desactivado por defecto. Para una mesa o un nodo GPIO en la red que habla el Liv
 
 MicTime solo escucha: se suscribe a las líneas y nunca envía un comando que cambie el dispositivo (sin LOGIN, sin contraseña). Si la conexión se corta, reintenta sola (a los 2 s, hasta una vez cada 30 s). El protocolo y lo que se ha comprobado están en [GPIO-SPEC.md](GPIO-SPEC.md).
 
+### Canal de la consola (red)
+
+Desactivado por defecto. Para una consola en red que responde al protocolo de control Livewire (LWCP, TCP): la apertura del fader de un micrófono inicia la cuenta y el cierre la para. Pensado para la Axia iQ con motor Qor (puerto 4010).
+
+1. Introduce la **dirección de la consola** (dirección IP o nombre) y, si no es 4010, el **puerto TCP**, y activa **Usar el estado de los canales de la consola**. La línea bajo los ajustes dice *conectado*, *conectado pero sin respuesta* (comprueba los números de canal) o *no accesible, reintentando*.
+2. Junto a *Iniciar* (o *Iniciar / parar*, *Parar*, *Reiniciar*) pulsa **Asignar**, y fija el **número de canal** (el fader de la consola) y **encendido** o **apagado**. Para el fader de un micrófono: *Iniciar* = su canal encendido, *Parar* = el mismo canal apagado.
+3. **Cambios recibidos** lista lo que llegó y lo que hizo MicTime.
+
+MicTime pide el estado de los canales asignados dos veces por segundo y no envía nada más. Un canal que ya está encendido cuando MicTime se conecta no inicia nada: solo cuenta un cambio. Los mensajes y lo que se ha comprobado están en [LWCP-SPEC.md](LWCP-SPEC.md).
+
 ### Teclado
 
 **Asignar tecla**, y después pulsa la tecla o la combinación. Esc cancela. Con **Atajo global** activado, la tecla funciona incluso cuando otro programa está delante (hace falta un modificador como Ctrl, Alt o Mayús, o una tecla F, una tecla del teclado numérico o una tecla multimedia, de modo que la escritura normal no se intercepte nunca). La línea bajo la tecla dice si es global, si solo funciona con la ventana delante o si el sistema la ha rechazado (normalmente porque otro programa la usa). En Linux un atajo global puede no funcionar en todos los escritorios (por ejemplo Wayland): entonces usa la tecla con la ventana delante, o MIDI.

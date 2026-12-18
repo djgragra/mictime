@@ -1,7 +1,7 @@
 // The inputs that start and stop the timer: MIDI, keys, audio level. Each one ends in the same call, onAction(action, source).
 // The decisions (what a message means, debounce, the gate) are in src/trigger and are unit tested; this file only
 // connects them to the browser APIs (Web MIDI, key events, Web Audio).
-import { parseMessage, learnBinding, resolveMidi, acceleratorFromEvent, resolveKey, createGate, rmsDb, resolveGpio, learnGpioBinding } from '../../src/trigger/index.js';
+import { parseMessage, learnBinding, resolveMidi, acceleratorFromEvent, resolveKey, createGate, rmsDb, resolveGpio, learnGpioBinding, resolveLwcp } from '../../src/trigger/index.js';
 
 const GC = window.GC;
 
@@ -136,9 +136,24 @@ export function createSignals({ getSettings, onAction, onChange }) {
   }
   const setGpioStatus = (st) => { gpio.status = st || { state: 'off', detail: '' }; onChange(); };
 
-  // a shortcut registered with the system was pressed, or a pin of the network device changed
+  // ---- channel state from a console on the network (the connection is in the main process) ----
+  const lwcp = { status: { state: 'off', detail: '' }, monitor: [], flashAt: 0 };
+
+  function onLwcpChange(c) {
+    lwcp.flashAt = performance.now();
+    const s = getSettings();
+    const hit = s.lwcp.enabled ? resolveLwcp(s.timer.mode, s.lwcp.bindings, c) : null;
+    lwcp.monitor.unshift({ t: Date.now(), channel: c.channel, state: c.state, action: hit?.action || '' });
+    if (lwcp.monitor.length > 30) lwcp.monitor.length = 30;
+    onChange();
+    if (hit) onAction(hit.action, 'lwcp');
+  }
+  const setLwcpStatus = (st) => { lwcp.status = st || { state: 'off', detail: '' }; onChange(); };
+
+  // a shortcut registered with the system was pressed, or a pin / a channel of a network device changed
   function onGlobalSignal(data) {
     if (data?.source === 'gpio') { onGpioChange(data); return; }
+    if (data?.source === 'lwcp') { onLwcpChange(data); return; }
     const s = getSettings();
     if (!s.key.enabled || data?.source !== 'key') return;
     const action = resolveKey(s.timer.mode, s.key.keys, data.accel);
@@ -227,7 +242,7 @@ export function createSignals({ getSettings, onAction, onChange }) {
   }
 
   return {
-    midi, audio, gpio, startGpioLearn, stopGpioLearn, setGpioStatus, handleMidi: onMidiMessage, reconfigure, restartAudio, startLearn, stopLearn, setCapturing, onGlobalSignal, listDevices,
+    midi, audio, gpio, lwcp, setLwcpStatus, startGpioLearn, stopGpioLearn, setGpioStatus, handleMidi: onMidiMessage, reconfigure, restartAudio, startLearn, stopLearn, setCapturing, onGlobalSignal, listDevices,
     refreshMidi: attachMidi
   };
 }

@@ -91,6 +91,16 @@ Off by default. For a mixer or GPIO node on the network that speaks the Livewire
 
 MicTime only listens: it subscribes to the lines and never sends a command that changes the device (no LOGIN, no password). If the connection drops it tries again by itself (after 2 s, up to every 30 s). The protocol and what has been checked are in [GPIO-SPEC.md](GPIO-SPEC.md).
 
+### Console channel (network)
+
+Off by default. For a console on the network that answers the Livewire control protocol (LWCP, TCP): a microphone fader opening starts the count and closing stops it. Made for the Axia iQ with a Qor engine (port 4010).
+
+1. Enter the **address of the console** (IP address or name) and, if it is not 4010, its **TCP port**, then switch **Use the channel state of the console** on. The line under the settings says *connected*, *connected but no answer* (check the channel numbers) or *not reachable, trying again*.
+2. Next to *Start* (or *Start / stop*, *Stop*, *Reset*) press **Assign**, then set the **channel number** (the fader on the console) and **on** or **off**. For a microphone fader: *Start* = its channel on, *Stop* = the same channel off.
+3. **Changes received** lists what arrived and what MicTime did.
+
+MicTime asks for the state of the channels you assigned, twice a second, and sends nothing else. A channel that is already on when MicTime connects starts nothing: only a change counts. The messages and what has been checked are in [LWCP-SPEC.md](LWCP-SPEC.md).
+
 ### Keyboard
 
 **Set key**, then press the key or combination. Esc cancels. With **Global shortcut** on, the key works even when another program is in front
